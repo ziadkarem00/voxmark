@@ -1,85 +1,60 @@
-<div align="center">
-  <img src="icons/icon128.png" alt="VoxMark AI Logo" width="96" height="96">
-  <h1>VoxMark AI</h1>
-  <p><strong>Instant right-click text-to-speech for Chrome, Brave, and Edge.</strong></p>
-  <p>Highlight any text on the web, right-click, and listen—with native offline voices or optional OpenAI Cloud TTS.</p>
+# VoxMark AI
 
-  ![Manifest V3](https://img.shields.io/badge/Manifest-V3-blue?style=flat-square)
-  ![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)
-  ![Browsers](https://img.shields.io/badge/Chrome%20%7C%20Brave%20%7C%20Edge-Supported-orange?style=flat-square)
-</div>
+**Right-click text-to-speech for Chromium browsers.** Highlight webpage text, choose the context-menu action, and listen through your browser's speech engine or the optional OpenAI speech API.
 
----
+<p align="center"><img src="docs/preview.jpg" alt="Actual VoxMark AI settings popup, native browser mode" width="320"></p>
 
-## Overview
+*Actual local extension-popup rendering with simulated Chrome sync storage; no API key, cloud request or speech audio was used during the screenshot test.*
 
-**VoxMark AI** turns any article, blog post, or documentation page into a hands-free listening experience. Built on **Manifest V3**, it works out of the box using your browser's native speech synthesis engine—and optionally supports **OpenAI Cloud TTS** (`tts-1` & `tts-1-hd`) when you want studio-grade AI voices.
+## Features
 
-## Screenshots
+- Right-click an eligible text selection and choose **Read Aloud with AI Voice**.
+- Native browser speech synthesis; the available voices depend on browser and operating system.
+- Optional OpenAI `tts-1` / `tts-1-hd` speech requests, configured in the settings popup.
+- Floating Shadow DOM playback controller with pause/resume, stop and playback progress.
+- Native mode splits text at sentence boundaries and uses a watchdog for long passages to reduce speech-engine timeouts.
+- Speed and native voice pitch controls, voice selection and preview.
 
-| 1. Right-Click Any Selection | 2. Floating Glassmorphic HUD | 3. Extension Settings Popup |
-| :---: | :---: | :---: |
-| <img src="screenshots/context-menu.png" alt="Right-Click Context Menu" width="260"> | <img src="screenshots/floating-hud.png" alt="Floating Glassmorphic HUD" width="260"> | <img src="screenshots/popup-settings.png" alt="Extension Settings Popup" width="260"> |
-| *Highlight text and click **Read Aloud with AI Voice*** | *Play, pause, or stop with live progress* | *Switch engines, voices, speed, and pitch* |
+## Install (unpacked)
 
-## Key Features
+```bash
+git clone https://github.com/ziadkarem00/voxmark.git
+```
 
-- **Instant Right-Click Trigger:** Highlight any text on any webpage, right-click, and choose **Read Aloud with AI Voice**.
-- **Dual TTS Engines:**
-  - **Native Browser Mode:** Zero setup, zero API keys, and 100% local privacy.
-  - **OpenAI Cloud Mode:** Optional `tts-1` and `tts-1-hd` models with 6 AI voices (`Nova`, `Alloy`, `Echo`, `Fable`, `Onyx`, `Shimmer`).
-- **Floating Glassmorphism HUD:** On-page pill controller with animated audio visualizer, progress bar, Play/Pause, and Stop controls.
-- **No 15-Second Chrome Freezes:** Automatically chunks long text by sentence boundaries and runs a speech watchdog to prevent Chrome TTS timeouts.
-- **Smart Selection Reset:** Highlighting new text on the page automatically stops current playback and dismisses the HUD.
-- **Voice, Speed & Pitch Controls:** Fine-tune playback speed (`0.75x`–`2.0x`), pitch (`0.8x`–`1.2x`), and preview voices right inside the popup.
+Or use **Code → Download ZIP** and extract it.
 
-## How to Install (Chrome, Brave & Edge)
+1. Open `chrome://extensions`, `brave://extensions`, or `edge://extensions`.
+2. Enable Developer mode, select **Load unpacked**, and choose the folder containing `manifest.json`.
+3. Pin the extension. Native Browser mode is the default; no API key is required for that mode.
+4. Highlight text on a regular webpage, right-click and choose **Read Aloud with AI Voice**. Use the floating controller or popup to pause or stop.
+5. The popup allows switching between Native Browser and OpenAI Cloud modes.
 
-Because VoxMark is a Manifest V3 extension, you can load it directly in under a minute:
+Some browser-managed pages, store pages and privileged URLs do not allow the extension to inject its reading controls.
 
-1. **Download the repository:**
-   - **ZIP:** Click the green **Code** button at the top of this repository → **Download ZIP**, then extract the folder.
-   - **Git:**
-     ```bash
-     git clone [https://github.com/ziadkarem00/voxmark.git](https://github.com/ziadkarem00/voxmark.git)
-     ```
-2. **Open your browser's Extensions page:**
-   - **Chrome:** `chrome://extensions`
-   - **Brave:** `brave://extensions`
-   - **Edge:** `edge://extensions`
-3. Turn on **Developer mode** (toggle in the top-right corner).
-4. Click **Load unpacked** and select the extracted `voxmark` folder (the one containing `manifest.json`).
-5. *(Optional)* Click the puzzle-piece icon in your browser toolbar and **Pin** VoxMark AI for quick access to voice and speed settings.
+## Privacy, permissions and Cloud mode
 
-## How to Use
+VoxMark requests `contextMenus`, `activeTab`, `scripting`, `storage` and broad `<all_urls>` host access for reading controls on eligible webpages. Settings use **chrome.storage.sync** and may sync with the browser account. Native speech synthesis uses browser/OS voices, which may be local or provider-backed; it is not a blanket guarantee of offline processing.
 
-1. Highlight any text on a webpage.
-2. Right-click the selection and click **Read Aloud with AI Voice**.
-3. Control playback from the **Floating HUD** in the bottom-right corner (Play/Pause, Stop, or highlight new text to stop).
-4. Click the **VoxMark AI** toolbar icon anytime to switch between Native Browser and OpenAI Cloud modes, pick a voice, or adjust speed and pitch.
+Cloud mode sends selected text directly to the OpenAI speech endpoint with the supplied API key. The implementation currently caps that request at 4,096 characters. It can incur API usage charges, and model/voice availability can change. The API key is currently saved in browser sync storage, not a dedicated secure key vault; native mode is preferable until secret-storage handling is hardened. Never use Cloud mode for confidential text without authorization.
 
-## How to Uninstall
+## Code structure
 
-1. Open your browser's Extensions page (`chrome://extensions`, `brave://extensions`, or `edge://extensions`).
-2. Find **VoxMark AI - Read Aloud with AI Voice**.
-3. Click **Remove** and confirm.
+```
+manifest.json      Manifest V3 permissions + registrations
+background.js      Context menu and content script injection
+content.js         Speech engines, chunking, Shadow DOM controls
+content.css        Playback HUD styles
+popup.html         Settings popup
+popup.js           Settings, voices, preview and storage
+icons/             Extension icons
+screenshots/       Existing promotional visuals
+docs/preview.jpg   Actual local popup preview
+```
 
-## Project Structure
+## Verification
 
-```text
-voxmark/
-├── icons/
-│   ├── icon16.png
-│   ├── icon48.png
-│   └── icon128.png
-├── screenshots/
-│   ├── context-menu.png
-│   ├── floating-hud.png
-│   └── popup-settings.png
-├── background.js         # Context menu & dynamic script injection
-├── content.css           # Floating HUD styles
-├── content.js            # Sentence chunking, TTS engines & Shadow DOM HUD
-├── manifest.json         # Manifest V3 configuration
-├── popup.html            # Extension settings popup UI
-├── popup.js              # Voice detection, preview & storage sync
-└── README.md
+All three JavaScript scripts passed syntax checks. The popup was rendered locally and native/cloud panel switching verified using simulated Chrome storage, with no real key or external speech request. End-to-end browser installation, OS voice playback and paid cloud synthesis were not exercised.
+
+## Licensing
+
+The project is publicly viewable but currently has no explicit project license file. Confirm ownership and licensing before redistribution.
