@@ -57,4 +57,4 @@ All three JavaScript scripts passed syntax checks. The popup was rendered locall
 
 ## Licensing
 
-The project is publicly viewable but currently has no explicit project license file. Confirm ownership and licensing before redistribution.
+First-party extension source code is available under the [MIT License](LICENSE). Any third-party components, fonts, icons, screenshots, branding and other visual assets retain their applicable rights and notices. External speech services remain subject to their own terms; the project license does not grant rights to those services.
