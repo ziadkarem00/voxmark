@@ -26,7 +26,6 @@
       nativeVoiceURI: "",
       rate: 1.0,
       pitch: 1.0,
-      openaiKey: "",
       openaiModel: "tts-1",
       openaiVoice: "nova"
     }
@@ -53,8 +52,7 @@
           nativeVoiceURI: "",
           rate: 1.0,
           pitch: 1.0,
-          openaiKey: "",
-          openaiModel: "tts-1",
+              openaiModel: "tts-1",
           openaiVoice: "nova"
         },
         (items) => {
@@ -544,19 +542,8 @@
   }
 
   // --- OpenAI TTS Playback ---
-  async function startOpenAIPlayback() {
+  async function startOpenAIPlayback(ticket) {
     STATE.engine = "openai";
-    const apiKey = (STATE.settings.openaiKey || "").trim();
-
-    if (!apiKey) {
-      console.warn("[VoxMark AI] No OpenAI API Key found. Falling back to native TTS.");
-      showHUDAlert("No API Key. Using native voice...");
-      setTimeout(() => {
-        startNativePlayback();
-      }, 1200);
-      return;
-    }
-
     updateHUDState({
       status: "Generating AI voice...",
       isPlaying: false,
@@ -566,26 +553,13 @@
     });
 
     try {
-      const response = await fetch("https://api.openai.com/v1/audio/speech", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: STATE.settings.openaiModel || "tts-1",
-          input: STATE.text.slice(0, 4096), // API character ceiling limit
-          voice: STATE.settings.openaiVoice || "nova",
-          speed: Math.min(4.0, Math.max(0.25, STATE.settings.rate || 1.0))
-        })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error?.message || `HTTP ${response.status}`);
+      const response = await chrome.runtime.sendMessage({action:"SYNTHESIZE",ticket});
+      if (!response?.audio) {
+        showHUDAlert(response?.error || "Cloud speech unavailable.");
+        updateHUDState({status:"Check cloud settings",isPlaying:false});
+        return;
       }
-
-      const blob = await response.blob();
+      const blob = new Blob([Uint8Array.from(atob(response.audio), c => c.charCodeAt(0))],{type:"audio/mpeg"});
       if (!STATE.active) return; // playback was cancelled while downloading
 
       STATE.audioObjectUrl = URL.createObjectURL(blob);
@@ -607,8 +581,7 @@
 
       audio.addEventListener("error", (e) => {
         console.error("[VoxMark AI] Audio element error:", e);
-        showHUDAlert("Playback error. Falling back...");
-        startNativePlayback();
+        showHUDAlert("Audio playback failed.");
       });
 
       await audio.play();
@@ -619,13 +592,8 @@
         progressPercent: 0
       });
     } catch (err) {
-      console.error("[VoxMark AI] OpenAI TTS Request Failed:", err);
-      showHUDAlert(`AI error: ${err.message}. Falling back...`, 3000);
-      setTimeout(() => {
-        if (STATE.active) {
-          startNativePlayback();
-        }
-      }, 1500);
+      showHUDAlert("Cloud speech unavailable.");
+      updateHUDState({status:"Cloud speech stopped",isPlaying:false});
     }
   }
 
@@ -692,7 +660,7 @@
   }
 
   // --- Main Reading Entrypoint ---
-  async function readText(text) {
+  async function readText(text,ticket) {
     if (!text || !text.trim()) return;
 
     // Clean up any ongoing session
@@ -715,8 +683,8 @@
       speedLabel: `${(STATE.settings.rate || 1.0).toFixed(1)}x`
     });
 
-    if (STATE.settings.engine === "openai" && STATE.settings.openaiKey) {
-      startOpenAIPlayback();
+    if (STATE.settings.engine === "openai") {
+      startOpenAIPlayback(ticket);
     } else {
       startNativePlayback();
     }
@@ -752,7 +720,7 @@
 
     switch (message.action) {
       case "READ_SELECTION":
-        readText(message.text);
+        readText(message.text,message.ticket);
         sendResponse({ success: true });
         break;
 
