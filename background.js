@@ -57,7 +57,46 @@ async function ensureContentScriptInjected(tabId) {
   }
 }
 
-// Handle context menu click
+// A context-menu choice authorizes a single synthesis in that tab.
+const pendingSpeech = new Map();
+chrome.runtime.onInstalled.addListener(() => chrome.storage.sync.remove("openaiKey"));
+
+async function synthesize(text) {
+  const {openaiKey} = await chrome.storage.session.get("openaiKey");
+  if (!openaiKey) return {error:"Enter a session key in VoxMark settings."};
+  const prefs = await chrome.storage.sync.get({
+    engine:"native",openaiModel:"tts-1",openaiVoice:"nova",rate:1
+  });
+  if (prefs.engine !== "openai") return {error:"Cloud mode is off."};
+  const response = await fetch("https://api.openai.com/v1/audio/speech", {
+    method:"POST", redirect:"error", credentials:"omit",
+    headers:{"Authorization":"Bearer "+openaiKey,"Content-Type":"application/json"},
+    body:JSON.stringify({model:prefs.openaiModel,voice:prefs.openaiVoice,
+      input:text.slice(0,4096),speed:Math.min(4,Math.max(0.25,prefs.rate))})
+  });
+  if (!response.ok) throw new Error("Request failed");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > 16000000) throw new Error("Response too large");
+  let binary = "";
+  for (let offset=0;offset<bytes.length;offset+=16384) {
+    binary += String.fromCharCode(...bytes.subarray(offset,offset+16384));
+  }
+  return {audio:btoa(binary)};
+}
+
+chrome.runtime.onMessage.addListener((message,sender,reply) => {
+  if (message?.action !== "SYNTHESIZE" || sender.id !== chrome.runtime.id) return;
+  const job = pendingSpeech.get(message.ticket);
+  if (!job || job.tab !== sender.tab?.id || job.expires < Date.now()) {
+    reply({error:"Select text again to authorize speech."});
+    return;
+  }
+  pendingSpeech.delete(message.ticket);
+  synthesize(job.text).then(reply,()=>reply({error:"Cloud speech unavailable."}));
+  return true;
+});
+
+ // Handle context menu click
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== CONTEXT_MENU_ID) return;
 
@@ -81,7 +120,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 
   // Attempt sending message to content script
+  const ticket = crypto.randomUUID();
+  if ((await chrome.storage.sync.get({engine:"native"})).engine === "openai") {
+    pendingSpeech.set(ticket, {tab:tab.id, text:rawText, expires:Date.now()+15000});
+    setTimeout(() => pendingSpeech.delete(ticket), 15000);
+  }
   const payload = {
+    ticket,
     action: "READ_SELECTION",
     text: rawText
   };

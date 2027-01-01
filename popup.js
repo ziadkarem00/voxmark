@@ -52,7 +52,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function persistSettings() {
     clearTimeout(saveDebounceTimer);
     saveDebounceTimer = setTimeout(() => {
-      chrome.storage.sync.set(state, () => {
+      const {openaiKey, ...preferences} = state;
+      chrome.storage.sync.set(preferences, () => {
         showSavedToast();
       });
     }, 200);
@@ -150,7 +151,6 @@ document.addEventListener("DOMContentLoaded", () => {
       nativeVoiceURI: "",
       rate: 1.0,
       pitch: 1.0,
-      openaiKey: "",
       openaiModel: "tts-1",
       openaiVoice: "nova"
     },
@@ -163,7 +163,13 @@ document.addEventListener("DOMContentLoaded", () => {
       sliderPitch.value = state.pitch;
       valPitch.textContent = `${Number(state.pitch).toFixed(2)}x`;
 
-      inputOpenaiKey.value = state.openaiKey || "";
+      chrome.storage.sync.remove("openaiKey");
+      chrome.storage.session.get("openaiKey", ({openaiKey}) => {
+        if (!inputOpenaiKey.value && openaiKey) {
+          inputOpenaiKey.value = openaiKey;
+          state.openaiKey = openaiKey;
+        }
+      });
       selectOpenaiModel.value = state.openaiModel || "tts-1";
       selectOpenaiVoice.value = state.openaiVoice || "nova";
 
@@ -181,7 +187,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   inputOpenaiKey.addEventListener("input", (e) => {
     state.openaiKey = e.target.value.trim();
-    persistSettings();
+    if (state.openaiKey) chrome.storage.session.set({openaiKey:state.openaiKey});
+    else chrome.storage.session.remove("openaiKey");
   });
 
   selectOpenaiModel.addEventListener("change", (e) => {
@@ -267,7 +274,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       try {
         const response = await fetch("https://api.openai.com/v1/audio/speech", {
-          method: "POST",
+          method: "POST", redirect: "error", credentials: "omit",
           headers: {
             "Authorization": `Bearer ${state.openaiKey}`,
             "Content-Type": "application/json"
@@ -307,8 +314,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         await audio.play();
       } catch (err) {
-        console.error("[VoxMark AI] Preview error:", err);
-        showSavedToast(`Error: ${err.message}`);
+        showSavedToast("Voice preview unavailable.");
         stopPreview();
       }
     }
